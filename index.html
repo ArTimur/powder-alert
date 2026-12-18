@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Powder Alert · Прогноз для гор</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="logo">▲</span> Powder Alert</div>
+    <span class="tag">Прогноз для гор</span>
+    <label class="language-switch">Язык
+      <select id="app-language" aria-label="Язык интерфейса">
+        <option value="en">English</option>
+        <option value="ka">ქართული</option>
+        <option value="ru">Русский</option>
+      </select>
+    </label>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">Планирование поездки</p>
+      <h1>Прогноз для спота</h1>
+      <p>Выбери точку на карте, укажи высоту и посмотри погоду.</p>
+    </section>
+    <div class="workspace">
+      <section class="card map-card">
+        <h2>Карта</h2>
+        <form id="search-form" class="map-search">
+          <label for="place-query">Поиск местности</label>
+          <div class="search-row">
+            <input id="place-query" type="search" placeholder="Например, Мамай или Гудаури" maxlength="160" required>
+            <button type="submit">Найти</button>
+          </div>
+        </form>
+        <p id="search-status" class="hint" role="status"></p>
+        <ul id="search-results" class="search-results" aria-label="Результаты поиска" hidden></ul>
+        <details class="map-options">
+          <summary>Слои и оформление карты</summary>
+          <div class="layer-controls">
+            <label>Основная карта
+              <select id="base-map">
+                <option value="standard">Обычная</option>
+                <option value="topo">Топографическая</option>
+                <option value="satellite">Спутник</option>
+              </select>
+            </label>
+            <label>Подписи в обычной карте
+              <select id="map-language">
+                <option value="en">English</option>
+                <option value="ka">ქართული</option>
+                <option value="ru">Русский</option>
+                <option value="local">Местный язык</option>
+              </select>
+            </label>
+            <label class="check"><input id="hillshade" type="checkbox" checked> Затенение рельефа</label>
+            <label class="check"><input id="winter" type="checkbox" checked> Лыжные трассы и подъёмники</label>
+            <label class="check"><input id="hiking" type="checkbox"> Пешие маршруты</label>
+            <label class="check"><input id="cycling" type="checkbox"> Веломаршруты</label>
+            <label class="check"><input id="mtb" type="checkbox"> MTB-маршруты</label>
+            <label class="check"><input id="slope" type="checkbox"> Крутизна склонов</label>
+            <label class="check"><input id="aspect" type="checkbox"> Экспозиция склонов</label>
+            <label>Свой GPX-трек<input id="gpx-file" type="file" accept=".gpx,application/gpx+xml"></label>
+            <button id="clear-gpx" type="button" disabled>Убрать трек</button>
+          </div>
+          <p class="hint">Рельеф и углы приблизительны. Слои не определяют лавинную безопасность.</p>
+        </details>
+        <p id="layer-status" class="hint" role="status"></p>
+        <div id="terrain-legend" class="terrain-legend" hidden></div>
+        <div id="map" aria-label="Карта выбора спота"></div>
+        <p class="hint">Нажми на карту, чтобы переместить маркер.</p>
+      </section>
+      <section class="card controls">
+        <h2>Параметры спота</h2>
+        <form id="point-form">
+          <div class="coordinates">
+            <label>Широта<input id="lat" type="number" step="any" min="-85" max="85" required value="43.04556"></label>
+            <label>Долгота<input id="lon" type="number" step="any" min="-180" max="180" required value="42.72972"></label>
+          </div>
+          <label>Высота, м<input id="alt" type="number" min="-500" max="9000" step="1" required value="1500"></label>
+          <div class="elevation-slider">
+            <label for="alt-slider">Регулировка высоты</label>
+            <input id="alt-slider" type="range" min="-500" max="9000" step="10" value="1500" aria-label="Регулировка высоты в метрах">
+            <div class="slider-ends"><span>−500 м</span><span>9000 м</span></div>
+          </div>
+          <p id="elevation-status" class="hint" role="status">При выборе точки высота подставится автоматически. Её можно изменить.</p>
+          <button id="refresh-elevation" type="button">Определить высоту заново</button>
+          <button class="primary" type="submit">Показать прогноз</button>
+        </form>
+        <hr>
+        <h3>Сохранённые споты</h3>
+        <form id="save-form">
+          <label>Название<input id="spot-name" maxlength="80" placeholder="Например, Мамай" required></label>
+          <button type="submit">Сохранить текущий спот</button>
+        </form>
+        <label class="saved-label">Выбрать спот<select id="saved"><option value="">Выбери из списка</option></select></label>
+        <button id="remove" type="button" disabled>Удалить из списка</button>
+        <p class="hint">Споты хранятся в этом браузере.</p>
+        <p id="notice" role="status"></p>
+      </section>
+    </div>
+    <section class="card forecast-card">
+      <div class="forecast-head">
+        <div><p class="eyebrow">MET Norway</p><h2 id="forecast-title">Прогноз</h2></div>
+        <div class="ranges" aria-label="Период прогноза">
+          <button type="button" data-hours="24">24 ч</button>
+          <button type="button" data-hours="72" class="selected">72 ч</button>
+          <button type="button" data-hours="168">7 дней</button>
+        </div>
+      </div>
+      <p id="status" role="status">Нажми «Показать прогноз», чтобы загрузить данные.</p>
+      <div id="snow-summary" class="snow-summary" hidden>
+        <div class="snow-heading">
+          <div class="snow-title">
+            <h3>Снег на споте</h3>
+            <details class="snow-help" id="snow-help">
+              <summary aria-label="Как рассчитывается снег" title="Как рассчитывается снег">?</summary>
+              <div class="snow-help-panel">
+                <strong>Как читать сводку</strong>
+                <p><b>Снежный покров</b> — расчётная толщина снега на земле. Open-Meteo отдаёт её в метрах, мы переводим в сантиметры.</p>
+                <p><b>Свежий снег</b> — сумма почасового снегопада за последние 24 или 72 часа. Он может осесть или растаять, поэтому сумма не равна приросту покрова.</p>
+                <p>Это оценка модели для ячейки карты. Введённая вручную высота спота на неё не влияет.</p>
+              </div>
+            </details>
+          </div>
+          <span>Open-Meteo · модель</span>
+        </div>
+        <div id="snow-values" class="snow-values" hidden>
+          <div><span>Снежный покров</span><strong id="snow-depth">—</strong></div>
+          <div><span>Свежий снег · 24 ч</span><strong id="snow-24">—</strong></div>
+          <div><span>Свежий снег · 72 ч</span><strong id="snow-72">—</strong></div>
+        </div>
+        <p id="snow-status" class="hint" role="status"></p>
+      </div>
+      <div id="result" hidden>
+        <div class="metrics">
+          <div><span>Температура</span><strong id="metric-temp">—</strong></div>
+          <div><span>Осадки</span><strong id="metric-rain">—</strong></div>
+          <div><span>Ветер</span><strong id="metric-wind">—</strong></div>
+        </div>
+        <div class="chart-explorer">
+          <div class="chart-readout" id="chart-readout">
+            <div class="readout-time"><img id="readout-icon" width="32" height="32" alt="" hidden><span id="readout-time">—</span></div>
+            <div><span>Температура</span><strong id="readout-temp">—</strong></div>
+            <div><span>По ощущениям</span><strong id="readout-feels">—</strong></div>
+            <div><span>Осадки</span><strong id="readout-rain">—</strong></div>
+            <div><span>Ветер</span><strong id="readout-wind">—</strong></div>
+            <div><span>Небо</span><strong id="readout-cloud">—</strong></div>
+          </div>
+          <label class="chart-time-control">Время прогноза
+            <input id="chart-time" type="range" min="0" max="1" value="0" step="1">
+          </label>
+          <div id="charts"></div>
+        </div>
+        <p class="hint">Высота столбца показывает среднюю интенсивность за интервал прогноза. Осадки указаны в миллиметрах водного эквивалента. Время отображается в часовом поясе браузера.</p>
+      </div>
+    </section>
+    <footer><span>Данные и значки</span> · <a href="https://www.met.no/en">MET Norway</a> · <span>Карта</span> · © OpenStreetMap contributors · <span>Высота</span> · <a href="https://open-meteo.com/en/docs/elevation-api">Open-Meteo / Copernicus DEM</a></footer>
+  </main>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="i18n.js"></script>
+  <script src="weather-icons.js"></script>
+  <script src="map-layers.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
