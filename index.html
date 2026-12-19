@@ -10,7 +10,6 @@
 <body>
   <header class="masthead">
     <div class="brand"><span class="logo">▲</span> Powder Alert</div>
-    <span class="tag">Прогноз для гор</span>
     <label class="language-switch">Язык
       <select id="app-language" aria-label="Язык интерфейса">
         <option value="en">English</option>
@@ -21,7 +20,6 @@
   </header>
   <main>
     <section class="intro">
-      <p class="eyebrow">Планирование поездки</p>
       <h1>Прогноз для спота</h1>
       <p>Выбери точку на карте, укажи высоту и посмотри погоду.</p>
     </section>
@@ -95,7 +93,7 @@
           <label>Название<input id="spot-name" maxlength="80" placeholder="Например, Мамай" required></label>
           <button type="submit">Сохранить текущий спот</button>
         </form>
-        <label class="saved-label">Выбрать спот<select id="saved"><option value="">Выбери из списка</option></select></label>
+        <label class="saved-label">Выбрать из сохранённых спотов<select id="saved"><option value="">Выбери из списка</option></select></label>
         <button id="remove" type="button" disabled>Удалить из списка</button>
         <p class="hint">Споты хранятся в этом браузере.</p>
         <p id="notice" role="status"></p>
@@ -103,7 +101,7 @@
     </div>
     <section class="card forecast-card">
       <div class="forecast-head">
-        <div><p class="eyebrow">MET Norway</p><h2 id="forecast-title">Прогноз</h2></div>
+        <div><h2 id="forecast-title">Прогноз</h2></div>
         <div class="ranges" aria-label="Период прогноза">
           <button type="button" data-hours="24">24 ч</button>
           <button type="button" data-hours="72" class="selected">72 ч</button>
@@ -137,7 +135,7 @@
       <div id="result" hidden>
         <div class="metrics">
           <div><span>Температура</span><strong id="metric-temp">—</strong></div>
-          <div><span>Осадки</span><strong id="metric-rain">—</strong></div>
+          <div class="rain-metric"><span id="metric-rain-label">Осадки</span><strong id="metric-rain">—</strong></div>
           <div><span>Ветер</span><strong id="metric-wind">—</strong></div>
         </div>
         <div class="chart-explorer">

@@ -550,6 +550,7 @@ function drawForecast() {
   }));
   el('metric-temp').textContent = temps.length ? fmt(Math.min(...temps)) + '…' + fmt(Math.max(...temps)) + ' °C' : '—';
   const total = rain.reduce((sum,p) => sum + p.value*(Math.min(end,p.end)-p.time)/(p.end-p.time), 0);
+  el('metric-rain-label').textContent = hours === 168 ? t('Осадки · 7 дней') : t('Осадки · {hours} ч', {hours});
   el('metric-rain').textContent = rain.length ? fmt(total) + ' ' + t('мм') : '—';
   el('metric-wind').textContent = winds.length ? fmt(Math.max(...winds)) + ' ' + t('м/с') + ' ' + t('макс.') : '—';
   const width = Math.max(280, Math.round(el('charts').clientWidth || 900));
@@ -557,7 +558,11 @@ function drawForecast() {
   const points = key => rows.map(p => ({time:p.time,value:p[key]}));
   const tempLegend = '<span class="chart-legend"><i></i> ' + t('Воздух') + ' <i class="dashed"></i> ' + t('По ощущениям') + '</span>';
   const rates = rain.map(p => ({...p, value:p.value / ((p.end-p.time)/3600000)}));
-  const rainTotal = rain.length ? '<span class="chart-total">' + t('За период') + ' · ' + fmt(total) + ' ' + t('мм') + '</span>' : '';
+  const rainAmount = fmt(total) + ' ' + t('мм');
+  const rainPeriod = hours === 168
+    ? t('За {days} дней · {amount}', {days:7, amount:rainAmount})
+    : t('За {hours} ч · {amount}', {hours, amount:rainAmount});
+  const rainTotal = rain.length ? '<span class="precip-total">' + rainPeriod + '</span>' : '';
   el('charts').innerHTML =
     weatherStrip(rows, start, end, width) +
     chart(t('Температура, °C'), [
@@ -696,7 +701,7 @@ el('point-form').onsubmit = async e => {
     if (!forecastData.length) throw Error('Нет данных');
     forecastPoint = p;
     el('forecast-title').textContent = p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) + ' · ' + p.alt + ' ' + t('м');
-    setMessage('status', 'Обновлено источником {date}', {date:dateLabel(Date.parse(data.properties.meta.updated_at))});
+    setMessage('status', 'MET Norway · обновлено {date}', {date:dateLabel(Date.parse(data.properties.meta.updated_at))});
     el('result').hidden = false;
     drawForecast();
   } catch (error) {
