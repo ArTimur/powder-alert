@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0}
 .masthead{background:#12354a;color:white;padding:14px max(24px,calc((100vw - 1200px)/2));display:flex;align-items:center;justify-content:space-between}
-.brand{font-size:21px;font-weight:750;letter-spacing:-.04em}.logo{color:#8fdded;margin-right:6px}.tag{font-size:13px;color:#bfdae6}
+.brand{display:flex;align-items:center;gap:8px;font-size:21px;font-weight:750;letter-spacing:-.04em;white-space:nowrap}.logo{width:22px;height:22px;flex:none;color:#8fdef0}.tag{font-size:13px;color:#bfdae6}
 .language-switch{display:flex;flex-direction:row;align-items:center;gap:7px;margin:0;color:#bfdae6;font-size:12px}
 .language-switch select{width:auto;padding:5px 8px;font-size:14px;color:#173044}
 main{max-width:1248px;margin:auto;padding:24px}

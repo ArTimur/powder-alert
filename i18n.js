@@ -151,7 +151,7 @@ function setMessage(id, source, params = {}) {
 const originalText = new WeakMap(), originalAttributes = new WeakMap();
 function translatePage() {
   document.documentElement.lang = appLanguage;
-  document.title = 'Powder Alert · ' + t('Прогноз для гор');
+  document.title = 'POW POW LAB · ' + t('Прогноз для гор');
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode;
