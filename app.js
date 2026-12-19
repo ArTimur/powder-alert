@@ -478,11 +478,26 @@ function chart(title, series, start, end, ticks, width, options = {}) {
         '<title>' + label + '</title><path d="M0 6 V-6 M-4 -2 L0 -6 L4 -2" fill="none" stroke="#176b70" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>';
     }
   }
+  svg += '<line class="chart-now" x1="' + left + '" x2="' + left + '" y1="' + top + '" y2="' + (top+h) + '" visibility="hidden"/>';
   svg += '<line class="chart-cursor" x1="' + left + '" x2="' + left + '" y1="' + top + '" y2="' + (top+h) + '"/>';
   return '<div class="chart"><h3>' + title + (options.legend || '') + '</h3>' +
     (options.precip ? precipitationLegend() : '') +
     '<svg role="img" aria-label="' + title + '" viewBox="0 0 ' + width + ' ' + height + '">' + svg + '</svg></div>';
 }
+function updateNowMarkers() {
+  if (!chartState) return;
+  const {start, end, width} = chartState, now = Date.now();
+  const visible = now >= start && now <= end;
+  const x = plot.left + (now-start)/(end-start)*(width-plot.left-plot.right);
+  document.querySelectorAll('.chart-now').forEach(line => {
+    line.setAttribute('visibility', visible ? 'visible' : 'hidden');
+    if (visible) { line.setAttribute('x1', x); line.setAttribute('x2', x); }
+  });
+  const key = document.querySelector('.now-key');
+  if (key) key.hidden = !visible;
+}
+setInterval(updateNowMarkers, 30000);
+document.addEventListener('visibilitychange', updateNowMarkers);
 function selectChartTime(index) {
   if (!chartState) return;
   const {rows, start, end, width, rain} = chartState;
@@ -556,7 +571,8 @@ function drawForecast() {
   const width = Math.max(280, Math.round(el('charts').clientWidth || 900));
   const ticks = timeTicks(start,end,width);
   const points = key => rows.map(p => ({time:p.time,value:p[key]}));
-  const tempLegend = '<span class="chart-legend"><i></i> ' + t('Воздух') + ' <i class="dashed"></i> ' + t('По ощущениям') + '</span>';
+  const tempLegend = '<span class="chart-legend"><i></i> ' + t('Воздух') + ' <i class="dashed"></i> ' + t('По ощущениям') + '</span>' +
+    '<span class="now-key" hidden><i></i> ' + t('Сейчас') + '</span>';
   const rates = rain.map(p => ({...p, value:p.value / ((p.end-p.time)/3600000)}));
   const rainAmount = fmt(total) + ' ' + t('мм');
   const rainPeriod = hours === 168
@@ -575,6 +591,7 @@ function drawForecast() {
       legend:'<span class="chart-total">' + t('Стрелки показывают, куда дует ветер') + '</span>'
     });
   chartState = {rows,start,end,width,rain};
+  updateNowMarkers();
   const slider = el('chart-time');
   slider.max = rows.length-1;
   selectChartTime(0);

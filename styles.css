@@ -66,6 +66,9 @@ button.primary{background:var(--accent);color:white;border-color:var(--accent);w
 .chart-time-control{display:flex;flex-direction:row;align-items:center;gap:12px;margin:9px 0 12px;color:var(--muted);font-size:12px}
 .chart-time-control input{flex:1;padding:0;border:0;accent-color:var(--accent)}
 .chart-cursor{stroke:#173e53;stroke-width:1.6;stroke-dasharray:4 3;pointer-events:none}
+.chart-now{stroke:#c18324;stroke-width:2;stroke-dasharray:2 4;pointer-events:none}
+.now-key{display:inline-flex;align-items:center;gap:5px;margin-left:10px;font-size:12px;font-weight:650;color:#946017}
+.now-key[hidden]{display:none}.now-key i{height:13px;border-left:2px dotted #c18324}
 .chart svg{cursor:crosshair;touch-action:pan-y}.chart-legend{display:inline-flex;align-items:center;gap:5px;margin-left:10px;font-size:12px;font-weight:500;color:var(--muted)}
 .chart-legend i{width:15px;border-top:2px solid #c65542}.chart-legend i.dashed{border-top:2px dashed #9464a5}
 .chart-total{display:inline-block;margin-left:10px;font-size:12px;font-weight:600;color:var(--accent)}
