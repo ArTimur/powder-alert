@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>POW POW LAB · Прогноз для гор</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <header class="masthead">
@@ -128,6 +128,7 @@
                 <p><b>Снежный покров</b> — расчётная толщина снега на земле. Open-Meteo отдаёт её в метрах, мы переводим в сантиметры.</p>
                 <p><b>Свежий снег</b> — сумма почасового снегопада за последние 24 или 72 часа. Он может осесть или растаять, поэтому сумма не равна приросту покрова.</p>
                 <p>Это оценка модели для ячейки карты. Введённая вручную высота спота на неё не влияет.</p>
+                <p>Последние осадки — последний непрерывный период с осадками от 0,1 мм за час в пределах 30 дней. Показаны начало и конец, сумма и диапазон температуры воздуха на высоте 2 м.</p>
               </div>
             </details>
           </div>
@@ -135,17 +136,15 @@
         </div>
         <div id="snow-values" class="snow-values" hidden>
           <div><span>Снежный покров</span><strong id="snow-depth">—</strong></div>
-          <div><span>Свежий снег · 24 ч</span><strong id="snow-24">—</strong></div>
-          <div><span>Свежий снег · 72 ч</span><strong id="snow-72">—</strong></div>
+          <div><span>Свежий снег за последние 24 ч</span><strong id="snow-24">—</strong></div>
+          <div><span>Свежий снег за последние 72 ч</span><strong id="snow-72">—</strong></div>
+        </div>
+        <div id="last-precip" class="last-precip" hidden>
+          <span>Последние осадки</span><strong id="last-precip-value">—</strong>
         </div>
         <p id="snow-status" class="hint" role="status"></p>
       </div>
       <div id="result" hidden>
-        <div class="metrics">
-          <div><span>Температура</span><strong id="metric-temp">—</strong></div>
-          <div class="rain-metric"><span id="metric-rain-label">Осадки</span><strong id="metric-rain">—</strong></div>
-          <div><span>Ветер</span><strong id="metric-wind">—</strong></div>
-        </div>
         <div class="chart-explorer">
           <div class="chart-readout" id="chart-readout">
             <div class="readout-time"><img id="readout-icon" width="32" height="32" alt="" hidden><span id="readout-time">—</span></div>
@@ -162,13 +161,30 @@
         </div>
         <p class="hint">Высота столбца показывает среднюю интенсивность за интервал прогноза. Осадки указаны в миллиметрах водного эквивалента. Время отображается в часовом поясе браузера.</p>
       </div>
+      <details class="avalanche-directory">
+        <summary>Лавинные бюллетени</summary>
+        <p id="avalanche-near" hidden><span>Возможный источник для района</span> · <a id="avalanche-near-link" target="_blank" rel="noopener noreferrer"></a></p>
+        <p id="avalanche-unmatched" class="hint">Для выбранной точки источник не подобран. Ниже доступны региональные ссылки.</p>
+        <p class="hint">Проверь границы района и срок действия бюллетеня. Отсутствие бюллетеня не означает отсутствие опасности.</p>
+        <ul>
+          <li><a id="av-japan" href="https://data.nadare.jp/avalanche_informations?area_id=2&amp;locale=en" target="_blank" rel="noopener noreferrer">Япония · JAN</a> <span>Хакуба и выбор других районов</span></li>
+          <li><a id="av-georgia" href="https://avalanche.ge/en/gudauri/forecasts/current" target="_blank" rel="noopener noreferrer">Грузия · Avalanche Georgia</a> <span>Гудаури</span></li>
+          <li><a id="av-kirovsk" href="https://kirovsk.ru/avalanche/Avalanche_bulletin.pdf" target="_blank" rel="noopener noreferrer">Россия · Кировск</a> <span>Бюллетень вблизи Кировска, PDF</span></li>
+          <li><a id="av-rosa" href="https://t.me/rosaavalanchecontrol" target="_blank" rel="noopener noreferrer">Роза Хутор · лавинная служба</a> <span>Сообщения в Telegram</span></li>
+          <li><a href="https://t.me/avalanchepatrol_kp" target="_blank" rel="noopener noreferrer">Красная Поляна · лавинная служба</a> <span>Оперативные сообщения в Telegram</span></li>
+          <li><a href="https://mchs.gov.ru/" target="_blank" rel="noopener noreferrer">Россия · МЧС</a> <span>Региональные предупреждения</span></li>
+          <li><a id="av-basque" href="https://bulletin-avalanche.fr/en/massifs/pays-basque" target="_blank" rel="noopener noreferrer">Страна Басков · французские Пиренеи</a> <span>Бюллетень Météo-France на стороннем сайте</span></li>
+          <li><a id="av-navarre" href="https://www.aemet.es/en/eltiempo/prediccion/montana/boletin_peligro_aludes" target="_blank" rel="noopener noreferrer">Испания · AEMET</a> <span>Наваррские Пиренеи, не вся Страна Басков</span></li>
+          <li><a id="av-andorra" href="https://www.meteo.ad/en/snowstate" target="_blank" rel="noopener noreferrer">Андорра · Meteo Andorra</a> <span>Северная, центральная и южная зоны</span></li>
+        </ul>
+      </details>
     </section>
     <footer><span>Данные и значки</span> · <a href="https://www.met.no/en">MET Norway</a> · <span>Карта</span> · © OpenStreetMap contributors · <span>Высота</span> · <a href="https://open-meteo.com/en/docs/elevation-api">Open-Meteo / Copernicus DEM</a></footer>
   </main>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="i18n.js?v=4"></script>
-  <script src="weather-icons.js?v=4"></script>
-  <script src="map-layers.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="i18n.js?v=13"></script>
+  <script src="weather-icons.js?v=7"></script>
+  <script src="map-layers.js?v=7"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

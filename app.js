@@ -1,11 +1,32 @@
 const el = id => document.getElementById(id);
-let map, marker, forecastData = [], forecastPoint, snowSummary, hours = 72, requestId = 0, elevationRequest = 0;
+let map, marker, forecastData = [], forecastPoint, snowSummary, lastPrecipitation, hours = 72, requestId = 0, elevationRequest = 0;
 let spots = [];
 try { spots = JSON.parse(localStorage.getItem('powder-test-spots') || '[]'); } catch {}
 if (!Array.isArray(spots)) spots = [];
 
 function point() {
   return {lat: Number(el('lat').value), lon: Number(el('lon').value), alt: Number(el('alt').value)};
+}
+// Approximate search areas suggest links only. They do not define bulletin coverage.
+function updateAvalancheSource() {
+  const {lat, lon} = point();
+  const areas = [
+    [36.55, 36.85, 137.70, 138.05, 'av-japan', 'Япония · JAN'],
+    [42.42, 42.62, 44.38, 44.63, 'av-georgia', 'Грузия · Avalanche Georgia'],
+    [67.50, 67.75, 33.30, 34.00, 'av-kirovsk', 'Россия · Кировск'],
+    [43.60, 43.76, 40.12, 40.40, 'av-rosa', 'Роза Хутор · лавинная служба'],
+    [43.0, 43.4, -1.9, -1.0, 'av-basque', 'Страна Басков · французские Пиренеи'],
+    [42.42, 42.66, 1.40, 1.80, 'av-andorra', 'Андорра · Meteo Andorra']
+  ];
+  const match = validCoordinates() && el('lat').value !== '' && el('lon').value !== '' &&
+    areas.find(([south, north, west, east]) => lat >= south && lat <= north && lon >= west && lon <= east);
+  el('avalanche-near').hidden = !match;
+  el('avalanche-unmatched').hidden = !!match;
+  if (match) {
+    const link = el('avalanche-near-link');
+    link.href = el(match[4]).href;
+    link.textContent = t(match[5]);
+  }
 }
 function rememberPoint(lat, lon, alt = null) {
   try { localStorage.setItem('powder-last-point', JSON.stringify({lat, lon, alt})); } catch {}
@@ -29,6 +50,7 @@ function syncAltitudeSlider() {
 function setPoint(lat, lon, alt) {
   el('lat').value = Number(lat).toFixed(5);
   el('lon').value = Number(lon).toFixed(5);
+  updateAvalancheSource();
   if (marker) marker.setLatLng([lat, lon]);
   rememberPoint(lat, lon, alt ?? null);
   if (alt !== undefined) {
@@ -43,6 +65,8 @@ function setPoint(lat, lon, alt) {
 function validCoordinates() {
   return el('lat').checkValidity() && el('lon').checkValidity();
 }
+for (const id of ['lat', 'lon']) el(id).addEventListener('input', updateAvalancheSource);
+updateAvalancheSource();
 async function findElevation() {
   const id = ++elevationRequest;
   if (!validCoordinates()) {
@@ -275,7 +299,7 @@ function readForecast(series) {
       d.next_6_hours?.summary?.symbol_code || d.next_12_hours?.summary?.symbol_code;
     return {
       time, temp: instant.air_temperature, feels: instant.apparent_air_temperature,
-      wind: instant.wind_speed, direction: instant.wind_from_direction,
+      wind: instant.wind_speed, gust: instant.wind_speed_of_gust, direction: instant.wind_from_direction,
       clouds: instant.cloud_area_fraction, symbol, precipitation
     };
   }).filter(x => Number.isFinite(x.time));
@@ -379,7 +403,31 @@ function precipitationScale(max) {
   const magnitude = 10 ** Math.floor(Math.log10(target));
   return ([1, 2, 5, 10].find(n => n*magnitude >= target) || 10) * magnitude;
 }
-function weatherStrip(rows, start, end, width) {
+function forecastBands(rain, start, end) {
+  const bands = [];
+  for (const p of rain) {
+    const duration = Math.round((p.end-p.time)/3600000);
+    const from = Math.max(start, p.time), to = Math.min(end, p.end);
+    if (to <= from || ![1, 6, 12].includes(duration)) continue;
+    const previous = bands[bands.length-1];
+    if (previous && previous.hours === duration && previous.end === from) previous.end = to;
+    else bands.push({start:from, end:to, hours:duration});
+  }
+  return bands;
+}
+function resolutionStrip(bands, start, end, width) {
+  const w = width-plot.left-plot.right;
+  const items = bands.map(b => {
+    const x = plot.left + (b.start-start)/(end-start)*w;
+    const size = (b.end-b.start)/(end-start)*w;
+    const label = t('Шаг · {hours} ч', {hours:b.hours});
+    return '<span class="resolution-part ' + (b.hours > 1 ? 'coarse' : '') +
+      '" style="left:' + x/width*100 + '%;width:' + size/width*100 + '%" title="' + label + '">' +
+      (size >= 60 ? label : '') + '</span>';
+  }).join('');
+  return '<div class="resolution-strip" aria-label="' + t('Шаг прогноза') + '">' + items + '</div>';
+}
+function weatherMarkers(rows, start, end, width) {
   const plotWidth = width - plot.left - plot.right;
   const minSpacing = 20;
   let lastX = -Infinity;
@@ -390,14 +438,14 @@ function weatherStrip(rows, start, end, width) {
     if (x-lastX < minSpacing) return '';
     lastX = x;
     const label = weatherName(row.symbol) + ' · ' + dateLabel(row.time);
-    return '<button type="button" class="weather-tick" data-weather-index="' + index +
-      '" style="left:' + x/width*100 + '%" title="' + label + '" aria-label="' + label + '">' +
-      '<img src="' + src + '" alt="" width="20" height="20"></button>';
+    return '<g class="weather-marker" data-weather-index="' + index + '">' +
+      '<title>' + label + '</title><image href="' + src + '" x="' + (x-9) +
+      '" y="1" width="18" height="18"/></g>';
   }).join('');
-  return '<div class="weather-strip" aria-label="' + t('Погода по времени') + '">' + items + '</div>';
+  return items;
 }
 function timeTicks(start, end, width) {
-  const maxTicks = Math.max(2, Math.floor((width - plot.left - plot.right) / 80));
+  const maxTicks = Math.max(2, Math.floor((width - plot.left - plot.right) / 46));
   const step = [1, 2, 3, 6, 12, 24, 48, 72].find(n => (end-start)/(n*3600000) <= maxTicks) || 72;
   const cursor = new Date(start);
   cursor.setMinutes(0, 0, 0);
@@ -413,10 +461,40 @@ function timeTicks(start, end, width) {
   }
   return ticks;
 }
+function calendarDays(start, end) {
+  const midnight = new Date(start);
+  midnight.setHours(0, 0, 0, 0);
+  const days = [];
+  while (+midnight < end) {
+    const next = new Date(midnight);
+    next.setDate(next.getDate()+1);
+    days.push({start:Math.max(start, +midnight), end:Math.min(end, +next), midnight:+midnight});
+    midnight.setTime(+next);
+  }
+  return days;
+}
+function timeLabels(ticks, x, left, right, y) {
+  const labels = ticks.map(time => {
+    const d = new Date(time), position = x(time);
+    const anchor = position < left+22 ? 'start' : position > right-22 ? 'end' : 'middle';
+    const text = padTime(d.getHours()) + ':' + padTime(d.getMinutes());
+    const size = 36;
+    const from = anchor === 'start' ? position : anchor === 'end' ? position-size : position-size/2;
+    return {position, anchor, text, from, to:from+size};
+  });
+  let lastEnd = -Infinity;
+  return labels.map((label, index) => {
+    const next = labels[index+1];
+    if ((index === 0 && next && label.to+8 > next.from) || label.from < lastEnd+8) return '';
+    lastEnd = label.to;
+    return '<text x="' + label.position + '" y="' + y + '" text-anchor="' + label.anchor + '">' + label.text + '</text>';
+  }).join('');
+}
 function chart(title, series, start, end, ticks, width, options = {}) {
-  const height = options.wind ? 170 : 152, left = plot.left, right = plot.right;
-  const top = options.wind ? 30 : plot.top;
-  const bottom = options.timeAxis ? 36 : 12, w = width-left-right, h = height-top-bottom;
+  const compact = width <= 520;
+  const height = compact ? (options.wind ? 120 : 106) : (options.wind ? 170 : 152), left = plot.left, right = plot.right;
+  const top = options.wind ? 25 : options.weather ? 24 : plot.top;
+  const bottom = options.timeAxis ? 42 : 12, w = width-left-right, h = height-top-bottom;
   const values = series.flatMap(s => s.points.map(p => p.value)).filter(Number.isFinite);
   if (!values.length) return '<div class="chart"><h3>' + title + '</h3><p class="hint">Нет данных</p></div>';
   if (options.zero || options.bars) values.push(0);
@@ -426,22 +504,34 @@ function chart(title, series, start, end, ticks, width, options = {}) {
   const x = t => left + (t-start)/(end-start)*w;
   const y = v => top + (hi-v)/(hi-lo)*h;
   let svg = '';
+  for (const band of options.bands || []) {
+    if (band.hours <= 1) continue;
+    svg += '<rect class="chart-coarse" x="' + x(band.start) + '" y="' + top +
+      '" width="' + (x(band.end)-x(band.start)) + '" height="' + h + '"/>';
+    if (band.start > start) svg += '<line class="chart-boundary" x1="' + x(band.start) +
+      '" x2="' + x(band.start) + '" y1="' + top + '" y2="' + (top+h) + '"/>';
+  }
   const divisions = options.precip ? 5 : 3;
   for (let i=0; i<=divisions; i++) {
     const v = lo + (hi-lo)*i/divisions, yy = y(v);
     svg += '<line x1="' + left + '" x2="' + (width-right) + '" y1="' + yy + '" y2="' + yy + '" stroke="#dce7ed"/>';
     svg += '<text x="' + (left-6) + '" y="' + (yy+4) + '" text-anchor="end">' + fmt(v) + '</text>';
   }
-  for (const t of ticks) {
-    const xx = x(t), d = new Date(t);
-    svg += '<line x1="' + xx + '" x2="' + xx + '" y1="' + top + '" y2="' + (top+h) + '" stroke="#e5edf1"/>';
-    if (options.timeAxis) {
-      const anchor = xx < left+25 ? 'start' : xx > width-right-25 ? 'end' : 'middle';
-      const day = padTime(d.getDate()) + '.' + padTime(d.getMonth()+1);
-      const hour = padTime(d.getHours()) + ':' + padTime(d.getMinutes());
-      svg += '<text x="' + xx + '" y="' + (height-19) + '" text-anchor="' + anchor + '">' + day + '</text>';
-      svg += '<text x="' + xx + '" y="' + (height-5) + '" text-anchor="' + anchor + '">' + hour + '</text>';
+  if (options.timeAxis) svg += timeLabels(ticks, x, left, width-right, height-23);
+  const days = calendarDays(start, end);
+  for (const day of days) {
+    if (day.midnight > start) {
+      svg += '<line x1="' + x(day.midnight) + '" x2="' + x(day.midnight) + '" y1="' + top +
+        '" y2="' + (top+h) + '" stroke="#c6d7e0" stroke-width="1.2"/>';
     }
+    if (!options.timeAxis) continue;
+    const span = x(day.end)-x(day.start);
+    if (span < 28) continue;
+    const d = new Date(day.midnight), xx = (x(day.start)+x(day.end))/2;
+    const label = span >= 68
+      ? d.toLocaleDateString(languageLocales[appLanguage], {day:'numeric', month:'short'})
+      : padTime(d.getDate()) + '.' + padTime(d.getMonth()+1);
+    svg += '<text class="chart-date" x="' + xx + '" y="' + (height-5) + '" text-anchor="middle">' + label + '</text>';
   }
   if (options.zero && lo <= 0 && hi >= 0) {
     svg += '<line x1="' + left + '" x2="' + (width-right) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="#668396" stroke-width="1.5" stroke-dasharray="5 4"/>';
@@ -464,6 +554,7 @@ function chart(title, series, start, end, ticks, width, options = {}) {
       svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linejoin="round"' + (s.dash ? ' stroke-dasharray="6 4"' : '') + '/>';
     }
   }
+  if (options.weather) svg += weatherMarkers(options.weather, start, end, width);
   if (options.wind) {
     let lastX = -Infinity;
     for (const p of options.wind) {
@@ -520,7 +611,8 @@ function selectChartTime(index) {
   el('readout-rain').textContent = interval ? fmt(interval.value) + ' ' + t('мм') + ' / ' +
     Math.round((interval.end-interval.time)/3600000) + ' ' + t('ч') + ' · ' +
     fmt(interval.value / ((interval.end-interval.time)/3600000)) + ' ' + t('мм/ч') : '—';
-  el('readout-wind').textContent = Number.isFinite(row.wind) ? fmt(row.wind) + ' ' + t('м/с') + ' · ' + windDirection(row.direction) : '—';
+  el('readout-wind').textContent = Number.isFinite(row.wind) ? fmt(row.wind) + ' ' + t('м/с') + ' · ' + windDirection(row.direction) +
+    (Number.isFinite(row.gust) ? ' · ' + t('Порывы') + ' ' + fmt(row.gust) + ' ' + t('м/с') : '') : '—';
   el('readout-cloud').textContent = skyLabel(row.clouds);
   updateReadoutTooltips();
   const xx = plot.left + (row.time-start)/(end-start)*(width-plot.left-plot.right);
@@ -557,19 +649,14 @@ function drawForecast() {
   if (!forecastData.length) return;
   const start = forecastData[0].time, end = start + hours*3600000;
   const rows = forecastData.filter(p => p.time <= end);
-  const temps = rows.map(p => p.temp).filter(Number.isFinite);
-  const winds = rows.map(p => p.wind).filter(Number.isFinite);
   const rain = rows.filter(p => p.precipitation && p.time < end).map(p => ({
     time:p.time, end:p.precipitation.end, value:p.precipitation.amount,
     kind:precipitationKind(p.precipitation.symbol)
   }));
-  el('metric-temp').textContent = temps.length ? fmt(Math.min(...temps)) + '…' + fmt(Math.max(...temps)) + ' °C' : '—';
   const total = rain.reduce((sum,p) => sum + p.value*(Math.min(end,p.end)-p.time)/(p.end-p.time), 0);
-  el('metric-rain-label').textContent = hours === 168 ? t('Осадки · 7 дней') : t('Осадки · {hours} ч', {hours});
-  el('metric-rain').textContent = rain.length ? fmt(total) + ' ' + t('мм') : '—';
-  el('metric-wind').textContent = winds.length ? fmt(Math.max(...winds)) + ' ' + t('м/с') + ' ' + t('макс.') : '—';
   const width = Math.max(280, Math.round(el('charts').clientWidth || 900));
   const ticks = timeTicks(start,end,width);
+  const bands = forecastBands(rain, start, end);
   const points = key => rows.map(p => ({time:p.time,value:p[key]}));
   const tempLegend = '<span class="chart-legend"><i></i> ' + t('Воздух') + ' <i class="dashed"></i> ' + t('По ощущениям') + '</span>' +
     '<span class="now-key" hidden><i></i> ' + t('Сейчас') + '</span>';
@@ -579,16 +666,24 @@ function drawForecast() {
     ? t('За {days} дней · {amount}', {days:7, amount:rainAmount})
     : t('За {hours} ч · {amount}', {hours, amount:rainAmount});
   const rainTotal = rain.length ? '<span class="precip-total">' + rainPeriod + '</span>' : '';
+  const hasGusts = rows.some(p => Number.isFinite(p.gust));
+  const windLegend = '<span class="chart-legend wind-legend"><i></i> ' + t('Средний ветер') +
+    (hasGusts ? ' <i class="dashed"></i> ' + t('Порывы') : '') + '</span>' +
+    (!hasGusts ? '<span class="chart-total">' + t('Нет данных о порывах') + '</span>' : '') +
+    '<span class="chart-total">' + t('Стрелки показывают, куда дует ветер') + '</span>';
   el('charts').innerHTML =
-    weatherStrip(rows, start, end, width) +
+    resolutionStrip(bands, start, end, width) +
     chart(t('Температура, °C'), [
       {color:'#c65542',points:points('temp')}, {color:'#9464a5',points:points('feels'),dash:true}
-    ], start,end,ticks,width,{zero:true,legend:tempLegend}) +
-    chart(t('Интенсивность осадков, мм/ч'), [{color:'#4295c4',points:rates}], start,end,ticks,width,{bars:true,precip:true,legend:rainTotal}) +
-    chart(t('Ветер, м/с'), [{color:'#238475',points:points('wind')}], start,end,ticks,width,{
-      timeAxis:true,
+    ], start,end,ticks,width,{zero:true,legend:tempLegend,bands,weather:rows}) +
+    chart(t('Интенсивность осадков, мм/ч'), [{color:'#4295c4',points:rates}], start,end,ticks,width,{bars:true,precip:true,legend:rainTotal,bands}) +
+    chart(t('Ветер, м/с'), [
+      {color:'#238475',points:points('wind')},
+      ...(hasGusts ? [{color:'#238475',points:points('gust'),dash:true}] : [])
+    ], start,end,ticks,width,{
+      timeAxis:true,bands,
       wind:rows.map(p => ({time:p.time,value:p.wind,direction:p.direction})),
-      legend:'<span class="chart-total">' + t('Стрелки показывают, куда дует ветер') + '</span>'
+      legend:windLegend
     });
   chartState = {rows,start,end,width,rain};
   updateNowMarkers();
@@ -662,19 +757,56 @@ function renderSnowSummary() {
   for (const [id, value] of Object.entries(snowSummary)) {
     el(id).textContent = Number.isFinite(value) ? fmt(value) + ' ' + t('см') : '—';
   }
+  const last = lastPrecipitation;
+  el('last-precip').hidden = !last;
+  if (!last) return;
+  let label = t('Нет данных об осадках');
+  if (last.state === 'none') label = t('Нет осадков за 30 дней');
+  if (last.state === 'found') {
+    const temperature = Number.isFinite(last.min) && Number.isFinite(last.max)
+      ? (last.min === last.max ? fmt(last.min) : fmt(last.min) + '…' + fmt(last.max)) + ' °C'
+      : '— °C';
+    label = (last.openStart ? '≤ ' : '') + dateLabel(last.start * 1000) + ' – ' +
+      dateLabel(last.end * 1000) + ' · ' + fmt(last.amount) + ' ' + t('мм') + ' · ' + temperature;
+  }
+  el('last-precip-value').textContent = label;
+}
+function findLastPrecipitation(rows, now) {
+  const recent = rows.filter(r => r.time > now - 30 * 86400 && r.time <= now);
+  if (!recent.length) return {state:'unavailable'};
+  let index = recent.length - 1;
+  while (index >= 0 && Number.isFinite(recent[index].precip) && recent[index].precip < 0.1) index--;
+  if (index < 0) return {state:'none'};
+  if (!Number.isFinite(recent[index].precip)) return {state:'unavailable'};
+  const end = recent[index].time, event = [recent[index]];
+  while (index > 0 && Number.isFinite(recent[index-1].precip) &&
+    recent[index-1].precip >= 0.1 && recent[index].time-recent[index-1].time === 3600) {
+    event.push(recent[--index]);
+  }
+  const temperatures = event.map(r => r.temp).filter(Number.isFinite);
+  const start = event.at(-1).time - 3600;
+  const openStart = index === 0 || !Number.isFinite(recent[index-1].precip) ||
+    recent[index].time-recent[index-1].time !== 3600;
+  return {
+    state:'found', start, end, openStart, amount:event.reduce((sum, r) => sum + r.precip, 0),
+    min:temperatures.length === event.length ? Math.min(...temperatures) : null,
+    max:temperatures.length === event.length ? Math.max(...temperatures) : null
+  };
 }
 async function loadSnowSummary(p, id) {
   const summary = el('snow-summary');
   summary.hidden = false;
   snowSummary = null;
+  lastPrecipitation = null;
+  el('last-precip').hidden = true;
   el('snow-values').hidden = true;
   setMessage('snow-status', 'Загрузка снежной сводки…');
   try {
     const url = new URL('https://api.open-meteo.com/v1/forecast');
     url.search = new URLSearchParams({
       latitude: p.lat, longitude: p.lon,
-      hourly: 'snow_depth,snowfall',
-      past_days: 4, forecast_days: 1, timeformat: 'unixtime'
+      hourly: 'snow_depth,snowfall,precipitation,temperature_2m',
+      past_days: 30, forecast_days: 1, timeformat: 'unixtime'
     });
     const response = await fetch(url);
     if (!response.ok) throw Error('HTTP ' + response.status);
@@ -683,8 +815,10 @@ async function loadSnowSummary(p, id) {
     if (!hourly?.time?.length) throw Error('Нет данных');
     const now = Math.floor(Date.now() / 1000);
     const rows = hourly.time.map((time, i) => ({
-      time, depth: hourly.snow_depth?.[i], snow: hourly.snowfall?.[i]
+      time, depth: hourly.snow_depth?.[i], snow: hourly.snowfall?.[i],
+      precip: hourly.precipitation?.[i], temp: hourly.temperature_2m?.[i]
     })).filter(r => Number.isFinite(r.time) && r.time <= now);
+    lastPrecipitation = findLastPrecipitation(rows, now);
     const latestDepth = rows.filter(r => Number.isFinite(r.depth)).at(-1);
     const snowSum = hours => {
       const period = rows.filter(r => r.time > now - hours * 3600);
@@ -727,6 +861,7 @@ el('point-form').onsubmit = async e => {
   }
 };
 document.addEventListener('powderlanguagechange', () => {
+  updateAvalancheSource();
   renderSnowSummary();
   const selected = el('saved').value;
   renderSpots(selected);
